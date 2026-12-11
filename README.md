@@ -10,7 +10,7 @@ Requires Node 20+.
 
 ```bash
 npm install
-cp .env.example .env          # optional, defaults work
+cp .env.example .env          # optional, defaults work; read from the repository root
 npm run dev                   # API on :4200, UI on http://localhost:5173
 ```
 
@@ -105,7 +105,7 @@ Agents return advice only. They have no handle on the executor. The only path to
 ## Assumptions
 
 - Synthetic data only. The "registry" and screening results are fields on the case, standing in for external services.
-- The business date for expiry and staleness checks is `AS_OF_DATE` (default today). The samples are written for 2026-12-11, so set it in `.env` for deterministic demos.
+- The business date for expiry and staleness checks is `AS_OF_DATE` (default: today's UTC date, evaluated on each run). The samples are written for 2026-12-11, so set it in `.env` for deterministic demos.
 - Amounts are in a single unspecified currency.
 - Applicants must be 18 to 120 years old on the business date; anything else fails the identity agent's age check and is referred.
 - Dates must be real calendar dates (validated on upload). A company applicant must include the `company` section with at least one director.
@@ -156,4 +156,4 @@ The autonomy decision is isolated in one pure function, which makes it the right
 
 ## Configuration
 
-See `.env.example`. Key variables: `PORT`, `CORS_ORIGIN`, `DB_PATH`, `AS_OF_DATE`, `AGENT_MAX_ATTEMPTS`, `AGENT_TIMEOUT_MS`, `RUN_BUDGET_MS`, `ALLOW_FAULT_INJECTION`, `EXPLAINER`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`.
+See `.env.example`. The server reads `.env` from the repository root and resolves a relative `DB_PATH` from there, whichever directory it is started in. Every variable is validated at start-up, and an invalid value (for example `AS_OF_DATE=2026-13-01` or `AGENT_MAX_ATTEMPTS=abc`) stops the server with a message naming it; an empty value means "use the default". Key variables: `PORT`, `CORS_ORIGIN`, `DB_PATH`, `AS_OF_DATE`, `AGENT_MAX_ATTEMPTS`, `AGENT_TIMEOUT_MS`, `RUN_BUDGET_MS`, `ALLOW_FAULT_INJECTION`, `EXPLAINER`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`.
