@@ -94,7 +94,7 @@ Runs are persisted, so the final state, trace and audit trail can be reloaded.
 
 ## Separation of recommendation and action
 
-Agents return advice only. They have no handle on the executor. The only path to `ActionExecutor` is the supervisor after the policy gate or a human decision. Reject and refer are never automatic in either mode. This is the main safety property and it is covered by tests.
+Agents return advice only. They have no handle on the executor. The only path to `ActionExecutor` is the supervisor after the policy gate or a human decision. Reject and refer are never automatic in either mode. This is the main safety property and it is covered by tests. A confirmed sanctions match (risk hard stop) can never lead to `OPEN_ACCOUNT`: an override to approve is refused with 409 by the supervisor, and the executor independently refuses to open an account on a hard stop whoever authorises it.
 
 ## Auditability and explainability
 

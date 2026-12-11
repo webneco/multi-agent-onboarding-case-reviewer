@@ -157,6 +157,7 @@ export class Supervisor {
       if (input.note.length < 5) throw new BadInputError('A note of at least 5 characters is required when overriding the recommendation.');
       final = input.overrideTo;
     }
+    if (final === 'approve' && hasHardStop(run)) throw new ConflictError('A confirmed sanctions match is a hard stop. The application cannot be approved, even by override.');
     const log = (type: AuditEventType, actor: string, data: Record<string, unknown> = {}) => store.appendEvent(run.id, type, actor, data, cfg.now().toISOString());
     run.humanDecision = { choice: input.choice, finalDecision: final, recommended: rec.decision, reviewer: input.reviewer, note: input.note, at: cfg.now().toISOString() };
     log('HUMAN_DECISION', `human:${input.reviewer}`, { choice: input.choice, recommended: rec.decision, final, note: input.note });
@@ -176,7 +177,7 @@ export class Supervisor {
   }
 
   private executeAction(run: RunState, decision: Decision, authorization: { kind: 'auto_policy' | 'human'; ref: string }, note: string, log: (t: AuditEventType, a: string, d?: Record<string, unknown>) => unknown) {
-    run.action = this.executor.execute({ type: ACTION_FOR[decision], caseId: run.caseId, authorization, note }, this.deps.cfg.now());
+    run.action = this.executor.execute({ type: ACTION_FOR[decision], caseId: run.caseId, authorization, hardStop: hasHardStop(run), note }, this.deps.cfg.now());
     log('ACTION_EXECUTED', 'executor', { type: run.action.type, authorization, decision });
   }
 
@@ -258,6 +259,12 @@ export class Supervisor {
     });
     return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
   }
+}
+
+/** True when the risk agent's validated output raised a hard stop. */
+function hasHardStop(run: RunState): boolean {
+  const risk = run.steps.find((s) => s.agent === 'risk')?.output;
+  return risk?.agent === 'risk' && risk.hardStop;
 }
 
 function summarise(o: unknown): Record<string, unknown> {

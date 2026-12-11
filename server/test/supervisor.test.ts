@@ -83,6 +83,18 @@ describe('mode 2: human review only on exception', () => {
     const done = await supervisor.decide(v.run.id, { choice: 'accept', reviewer: 'Compliance Lead', note: 'Match confirmed' });
     expect(done.run.action).toMatchObject({ type: 'DECLINE_APPLICATION', authorization: { kind: 'human' } });
   });
+
+  it('a confirmed sanctions match cannot be overridden to approve, and the run stays open for a valid decision', async () => {
+    const { supervisor } = setup();
+    const v = await supervisor.start(caseById('CASE-005'), 'human_approval_required');
+    await expect(supervisor.decide(v.run.id, { choice: 'override', overrideTo: 'approve', reviewer: 'xx', note: 'looks fine' })).rejects.toBeInstanceOf(ConflictError);
+    const after = supervisor.view(v.run.id);
+    expect(after.run.status).toBe('AWAITING_APPROVAL');
+    expect(after.run.action).toBeUndefined();
+    expect(types(after)).not.toContain('ACTION_EXECUTED');
+    const done = await supervisor.decide(v.run.id, { choice: 'override', overrideTo: 'refer', reviewer: 'Compliance Lead', note: 'Escalating to the MLRO first' });
+    expect(done.run.action?.type).toBe('REQUEST_MORE_INFORMATION');
+  });
 });
 
 describe('failure and retry handling', () => {
@@ -137,13 +149,18 @@ describe('failure and retry handling', () => {
 
 describe('separation between recommendation and execution', () => {
   it('the executor refuses actions without authorization', () => {
-    expect(() => new ActionExecutor().execute({ type: 'OPEN_ACCOUNT', caseId: 'x', note: '' }, new Date())).toThrow(ExecutionBlockedError);
+    expect(() => new ActionExecutor().execute({ type: 'OPEN_ACCOUNT', caseId: 'x', hardStop: false, note: '' }, new Date())).toThrow(ExecutionBlockedError);
   });
   it('the executor refuses automatic declines and referrals even if the gate were bypassed', () => {
     const ex = new ActionExecutor();
     for (const type of ['DECLINE_APPLICATION', 'REQUEST_MORE_INFORMATION'] as const) {
-      expect(() => ex.execute({ type, caseId: 'x', note: '', authorization: { kind: 'auto_policy', ref: 'p' } }, new Date())).toThrow(ExecutionBlockedError);
+      expect(() => ex.execute({ type, caseId: 'x', hardStop: false, note: '', authorization: { kind: 'auto_policy', ref: 'p' } }, new Date())).toThrow(ExecutionBlockedError);
     }
+  });
+  it('the executor never opens an account on a hard stop, even with human authorization', () => {
+    const ex = new ActionExecutor();
+    expect(() => ex.execute({ type: 'OPEN_ACCOUNT', caseId: 'x', hardStop: true, note: '', authorization: { kind: 'human', ref: 'Compliance Lead' } }, new Date())).toThrow(ExecutionBlockedError);
+    expect(ex.execute({ type: 'DECLINE_APPLICATION', caseId: 'x', hardStop: true, note: '', authorization: { kind: 'human', ref: 'Compliance Lead' } }, new Date()).type).toBe('DECLINE_APPLICATION');
   });
   it('policy: reject, refer, low confidence or degraded results are never automatic', () => {
     const base: RecommendationOutput = { agent: 'recommendation', decision: 'approve', confidence: 0.95, reasons: [], conditions: [], basedOn: [], degraded: false, explanation: 'x' };
