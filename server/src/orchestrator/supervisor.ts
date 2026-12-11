@@ -271,7 +271,7 @@ function summarise(o: unknown): Record<string, unknown> {
   const x = o as Record<string, unknown>;
   switch (x.agent) {
     case 'completeness':
-      return { status: x.status, missing: x.missing, expired: x.expired, stale: x.stale };
+      return { status: x.status, missing: x.missing, expired: x.expired, stale: x.stale, invalid: x.invalid };
     case 'identity':
       return { overall: x.overall };
     case 'risk':

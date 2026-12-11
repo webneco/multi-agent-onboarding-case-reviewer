@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { IdentityOutputSchema, type Finding, type IdentityOutput } from '@reviewer/shared';
 import type { Agent } from './types.js';
-import { compareAddress, compareOrg, comparePerson, type MatchStatus } from './text.js';
+import { ageOn, compareAddress, compareOrg, comparePerson, type MatchStatus } from './text.js';
+
+const MIN_AGE = 18;
+const MAX_PLAUSIBLE_AGE = 120;
 
 export const IdentityInputSchema = z.object({
   customer: z.object({ fullName: z.string(), dateOfBirth: z.string() }),
@@ -21,9 +24,9 @@ export const identityAgent: Agent<IdentityInput, IdentityOutput> = {
   inputSchema: IdentityInputSchema,
   outputSchema: IdentityOutputSchema,
   describe() {
-    return { id: this.id, name: this.name, goal: this.goal, dependsOn: this.dependsOn, input: 'declared name, DOB, address; name and DOB on ID; address on proof; company and registry names and directors', output: 'per-field checks (match, variance, mismatch), overall grade, findings' };
+    return { id: this.id, name: this.name, goal: this.goal, dependsOn: this.dependsOn, input: 'declared name, DOB, address; name and DOB on ID; address on proof; company and registry names and directors; business date for the age check', output: 'per-field checks (match, variance, mismatch), age eligibility, overall grade, findings' };
   },
-  async run(input) {
+  async run(input, ctx) {
     const checks: IdentityOutput['checks'] = [];
     const findings: Finding[] = [];
     const add = (field: string, declared: string, observed: string, r: { status: MatchStatus; similarity: number }) => {
@@ -35,6 +38,12 @@ export const identityAgent: Agent<IdentityInput, IdentityOutput> = {
     add('Full name', input.customer.fullName, input.identity.nameOnDocument, comparePerson(input.customer.fullName, input.identity.nameOnDocument));
     const dobSame = input.customer.dateOfBirth === input.identity.dateOfBirthOnDocument;
     add('Date of birth', input.customer.dateOfBirth, input.identity.dateOfBirthOnDocument, { status: dobSame ? 'match' : 'mismatch', similarity: dobSame ? 1 : 0 });
+    const age = ageOn(input.customer.dateOfBirth, ctx.asOf);
+    if (age < MIN_AGE || age > MAX_PLAUSIBLE_AGE) {
+      const why = age < 0 ? 'the date of birth is after the business date' : age < MIN_AGE ? `the applicant is ${age}, under ${MIN_AGE}` : `an age of ${age} is not plausible`;
+      checks.push({ field: 'Age', status: 'mismatch', declared: input.customer.dateOfBirth, observed: `${age} years on ${ctx.asOf}`, similarity: 0 });
+      findings.push({ code: 'AGE_NOT_ELIGIBLE', severity: 'high', message: `Age check failed: ${why}.` });
+    }
 
     if (input.addressOnProof) add('Address', input.declaredAddress, input.addressOnProof, compareAddress(input.declaredAddress, input.addressOnProof));
     else checks.push({ field: 'Address', status: 'not_checked', declared: input.declaredAddress, observed: 'no proof of address data', similarity: 0 });

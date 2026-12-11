@@ -3,7 +3,14 @@ import { z } from 'zod';
 /* ------------------------------------------------------------------ */
 /* Case (synthetic onboarding data)                                    */
 /* ------------------------------------------------------------------ */
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+/** A real calendar date in YYYY-MM-DD form: the regex alone accepted values such as 9999-99-99 or 2027-02-31. */
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  }, 'Not a real calendar date');
 
 export const AddressSchema = z.object({ line1: z.string().min(1).max(120), city: z.string().min(1).max(60), postcode: z.string().min(3).max(12), country: z.string().min(2).max(60) });
 
@@ -58,6 +65,11 @@ export const OnboardingCaseSchema = z.object({
     productRequested: z.string().min(2).max(60),
     channel: z.enum(['branch', 'online', 'agent']),
   }),
+}).superRefine((c, ctx) => {
+  // A company applicant without registry data would otherwise skip every company check and could be approved.
+  if (c.applicantType !== 'company') return;
+  if (!c.company) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['company'], message: 'Company details are required when applicantType is company.' });
+  else if (c.company.directors.length === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['company', 'directors'], message: 'At least one director is required for a company.' });
 });
 export type OnboardingCase = z.infer<typeof OnboardingCaseSchema>;
 
@@ -83,6 +95,8 @@ export const CompletenessOutputSchema = z.object({
   missing: z.array(z.string()),
   expired: z.array(z.string()),
   stale: z.array(z.string()),
+  /** Documents whose dates make them unusable: issued after the business date, or proof of address with no issue date. */
+  invalid: z.array(z.string()),
   findings: z.array(FindingSchema),
   confidence,
 });

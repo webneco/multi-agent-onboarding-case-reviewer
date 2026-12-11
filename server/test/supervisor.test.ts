@@ -178,7 +178,7 @@ describe('separation between recommendation and execution', () => {
   });
   const base: RecommendationOutput = { agent: 'recommendation', decision: 'approve', confidence: 0.95, reasons: [], conditions: [], basedOn: [], degraded: false, explanation: 'x' };
   const cleanSteps = (): StepRecord[] => [
-    { agent: 'completeness', status: 'succeeded', attempts: 1, output: { agent: 'completeness', status: 'complete', required: ['identity'], missing: [], expired: [], stale: [], findings: [], confidence: 0.95 } },
+    { agent: 'completeness', status: 'succeeded', attempts: 1, output: { agent: 'completeness', status: 'complete', required: ['identity'], missing: [], expired: [], stale: [], invalid: [], findings: [], confidence: 0.95 } },
     { agent: 'identity', status: 'succeeded', attempts: 1, output: { agent: 'identity', overall: 'consistent', checks: [{ field: 'Full name', status: 'match', declared: 'A B', observed: 'A B', similarity: 1 }], findings: [], confidence: 0.92 } },
     { agent: 'risk', status: 'succeeded', attempts: 1, output: { agent: 'risk', score: 0, level: 'low', hardStop: false, factors: [], findings: [], confidence: 0.9 } },
   ];

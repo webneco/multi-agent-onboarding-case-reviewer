@@ -85,3 +85,10 @@ export function compareAddress(declared: string, observed: string): { status: Ma
 }
 
 export const daysBetween = (fromIso: string, toIso: string) => Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 86400000);
+
+/** Whole years between a YYYY-MM-DD date of birth and the business date (negative when the birth date is later). */
+export function ageOn(dateOfBirth: string, asOf: string): number {
+  const [by, bm, bd] = [Number(dateOfBirth.slice(0, 4)), Number(dateOfBirth.slice(5, 7)), Number(dateOfBirth.slice(8, 10))];
+  const [y, m, d] = [Number(asOf.slice(0, 4)), Number(asOf.slice(5, 7)), Number(asOf.slice(8, 10))];
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
+}

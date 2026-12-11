@@ -71,8 +71,8 @@ Each agent has an id, a goal, declared dependencies, an input schema, an output 
 
 | Agent | Goal | Input | Output |
 | --- | --- | --- | --- |
-| Document Completeness | Are the required documents present, unexpired and recent? | document list, applicant type, as-of date | status, missing, expired, findings |
-| Identity Consistency | Does declared data agree with the ID, address proof and company registry? | declared details and extracted document fields | per-field match, variance or mismatch, findings |
+| Document Completeness | Are the required documents present, unexpired, properly dated and recent? | document list, applicant type, as-of date | status, missing, expired, stale, invalid (future-dated or undated), findings |
+| Identity Consistency | Does declared data agree with the ID, address proof and company registry, and is the applicant of eligible age? | declared details, extracted document fields, as-of date | per-field match, variance or mismatch, age check, findings |
 | Risk Indicator | Explainable additive risk score | PEP flag, screening results, volume, income, channel | score 0-100, level, hard stop, factors |
 | Recommendation | Combine the three into a decision (ordered rules: degraded, hard stop, identity mismatch, incomplete pack, high risk or any high-severity risk factor such as PEP or a potential sanctions match, then approve) | the three outputs | approve, reject or refer, confidence, reasons, conditions, explanation |
 
@@ -107,6 +107,8 @@ Agents return advice only. They have no handle on the executor. The only path to
 - Synthetic data only. The "registry" and screening results are fields on the case, standing in for external services.
 - The business date for expiry and staleness checks is `AS_OF_DATE` (default today). The samples are written for 2026-12-11, so set it in `.env` for deterministic demos.
 - Amounts are in a single unspecified currency.
+- Applicants must be 18 to 120 years old on the business date; anything else fails the identity agent's age check and is referred.
+- Dates must be real calendar dates (validated on upload). A company applicant must include the `company` section with at least one director.
 - Auto approval threshold is confidence 0.9, defined in `policy.ts`.
 
 ## Completed functionality

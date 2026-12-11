@@ -21,7 +21,7 @@ function Findings({ step }: { step: StepRecord }) {
 function StepSummary({ step }: { step: StepRecord }) {
   const o = step.output;
   if (!o) return null;
-  if (o.agent === 'completeness') return <p className="muted">Pack {o.status}. Missing: {o.missing.join(', ') || 'none'}. Expired: {o.expired.join(', ') || 'none'}.</p>;
+  if (o.agent === 'completeness') return <p className="muted">Pack {o.status}. Missing: {o.missing.join(', ') || 'none'}. Expired: {o.expired.join(', ') || 'none'}.{o.invalid.length > 0 && ` Invalid dates: ${o.invalid.join(', ')}.`}</p>;
   if (o.agent === 'identity')
     return (
       <table className="mini">

@@ -52,6 +52,20 @@ describe('API', () => {
     expect((await request(app).post('/api/cases').set('content-type', 'application/json').send('{oops')).status).toBe(400);
   });
 
+  it('rejects impossible calendar dates and a company applicant without company details', async () => {
+    const c = caseById('CASE-001');
+    for (const expiryDate of ['9999-99-99', '2027-02-31']) {
+      const res = await request(app).post('/api/cases').send({ ...c, id: 'BAD-DATE', identity: { ...c.identity, expiryDate } });
+      expect(res.status).toBe(400);
+      expect(res.body.error.issues.map((i: { path: string }) => i.path)).toContain('identity.expiryDate');
+    }
+    const company = caseById('CASE-006');
+    delete company.company;
+    const res = await request(app).post('/api/cases').send({ ...company, id: 'NO-REGISTRY' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.issues.map((i: { path: string }) => i.path)).toContain('company');
+  });
+
   it('injected agent failure is visible in the run view', async () => {
     const res = await request(app).post('/api/runs').send({ caseId: 'CASE-001', mode: 'exception_only', fault: { agent: 'identity', type: 'throw' } });
     expect(res.body.data.run.recommendation.degraded).toBe(true);

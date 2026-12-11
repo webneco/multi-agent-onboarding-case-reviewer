@@ -24,12 +24,12 @@ export function requiredDocuments(applicantType: 'individual' | 'company', emplo
 export const completenessAgent: Agent<CompletenessInput, CompletenessOutput> = {
   id: 'completeness',
   name: 'Document Completeness Agent',
-  goal: 'Check that every required document is present, unexpired and recent enough.',
+  goal: 'Check that every required document is present, unexpired, properly dated and recent enough.',
   dependsOn: [],
   inputSchema: CompletenessInputSchema,
   outputSchema: CompletenessOutputSchema,
   describe() {
-    return { id: this.id, name: this.name, goal: this.goal, dependsOn: this.dependsOn, input: 'applicant type, employment status, document list with dates, identity expiry', output: 'status, required / missing / expired / stale documents, findings' };
+    return { id: this.id, name: this.name, goal: this.goal, dependsOn: this.dependsOn, input: 'applicant type, employment status, document list with dates, identity expiry', output: 'status, required / missing / expired / stale / invalid (future-dated or undated) documents, findings' };
   },
   async run(input, ctx) {
     const required = requiredDocuments(input.applicantType, input.employmentStatus);
@@ -37,6 +37,7 @@ export const completenessAgent: Agent<CompletenessInput, CompletenessOutput> = {
     const missing: string[] = [];
     const expired: string[] = [];
     const stale: string[] = [];
+    const invalid: string[] = [];
 
     for (const type of required) {
       const doc = input.documents.find((d) => d.type === type);
@@ -49,9 +50,17 @@ export const completenessAgent: Agent<CompletenessInput, CompletenessOutput> = {
         expired.push(type);
         findings.push({ code: 'DOC_EXPIRED', severity: 'high', message: `${type.replace(/_/g, ' ')} expired on ${doc.expiryDate}.` });
       }
+      const issued = type === 'proof_of_address' ? doc.issuedDate ?? input.proofOfAddressIssued : doc.issuedDate;
+      if (issued && issued > ctx.asOf) {
+        invalid.push(type);
+        findings.push({ code: 'DOC_FUTURE_DATED', severity: 'high', message: `${type.replace(/_/g, ' ')} is dated ${issued}, after the business date ${ctx.asOf}.` });
+        continue;
+      }
       if (type === 'proof_of_address') {
-        const issued = doc.issuedDate ?? input.proofOfAddressIssued;
-        if (issued && daysBetween(issued, ctx.asOf) > PROOF_OF_ADDRESS_MAX_AGE_DAYS) {
+        if (!issued) {
+          invalid.push(type);
+          findings.push({ code: 'DOC_UNDATED', severity: 'medium', message: 'Proof of address has no issue date, so its age cannot be checked.' });
+        } else if (daysBetween(issued, ctx.asOf) > PROOF_OF_ADDRESS_MAX_AGE_DAYS) {
           stale.push(type);
           findings.push({ code: 'DOC_STALE', severity: 'medium', message: `Proof of address is older than ${PROOF_OF_ADDRESS_MAX_AGE_DAYS} days (issued ${issued}).` });
         }
@@ -62,8 +71,8 @@ export const completenessAgent: Agent<CompletenessInput, CompletenessOutput> = {
       findings.push({ code: 'ID_EXPIRED', severity: 'high', message: `Identity document expired on ${input.identityExpiry}.` });
     }
 
-    const incomplete = missing.length + expired.length + stale.length > 0;
+    const incomplete = missing.length + expired.length + stale.length + invalid.length > 0;
     if (!incomplete) findings.push({ code: 'PACK_COMPLETE', severity: 'info', message: 'All required documents are present, valid and recent.' });
-    return { agent: 'completeness', status: incomplete ? 'incomplete' : 'complete', required, missing, expired, stale, findings, confidence: 0.95 };
+    return { agent: 'completeness', status: incomplete ? 'incomplete' : 'complete', required, missing, expired, stale, invalid, findings, confidence: 0.95 };
   },
 };

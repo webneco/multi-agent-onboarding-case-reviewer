@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { completenessAgent } from '../src/agents/completeness.js';
 import { identityAgent } from '../src/agents/identity.js';
 import { riskAgent } from '../src/agents/risk.js';
-import { comparePerson, compareAddress, compareOrg } from '../src/agents/text.js';
+import { ageOn, comparePerson, compareAddress, compareOrg } from '../src/agents/text.js';
 import { AS_OF, caseById } from './helpers.js';
 
 const ctx = { asOf: AS_OF };
@@ -38,6 +38,11 @@ describe('text matching', () => {
     expect(compareAddress('41 Park Street, Mumbai 400001', '14 Park Street, Mumbai 400001').status).toBe('mismatch');
     expect(compareAddress('3 Industrial Estate, Phase 2, Pune', '3 Industrial Estate Phase 2, Pune').status).toBe('match');
   });
+  it('computes age on the business date, turning 18 exactly on the birthday', () => {
+    expect(ageOn('2008-12-11', '2026-12-11')).toBe(18);
+    expect(ageOn('2008-12-12', '2026-12-11')).toBe(17);
+    expect(ageOn('2031-01-01', '2026-12-11')).toBeLessThan(0);
+  });
   it('normalises company suffixes', () => {
     expect(compareOrg('Orchid Exports Pvt. Ltd.', 'ORCHID EXPORTS PRIVATE LIMITED').status).toBe('match');
     expect(compareOrg('Orchid Exports Private Limited', 'Orchid Export Private Limited').status).toBe('variance');
@@ -59,6 +64,21 @@ describe('Document Completeness Agent', () => {
     const s = slices('CASE-001').completeness;
     s.documents = s.documents.map((d) => (d.type === 'proof_of_address' ? { ...d, issuedDate: '2026-06-01' } : d));
     expect((await completenessAgent.run(s, ctx)).stale).toEqual(['proof_of_address']);
+  });
+  it('flags a proof of address issued after the business date as invalid, not fresh', async () => {
+    const s = slices('CASE-001').completeness;
+    s.documents = s.documents.map((d) => (d.type === 'proof_of_address' ? { ...d, issuedDate: '2030-01-01' } : d));
+    const out = await completenessAgent.run(s, ctx);
+    expect(out).toMatchObject({ status: 'incomplete', invalid: ['proof_of_address'] });
+    expect(out.findings.map((f) => f.code)).toContain('DOC_FUTURE_DATED');
+  });
+  it('flags a proof of address with no issue date anywhere instead of skipping the age check', async () => {
+    const s = slices('CASE-001').completeness;
+    s.proofOfAddressIssued = undefined;
+    s.documents = s.documents.map((d) => (d.type === 'proof_of_address' ? { type: d.type, provided: true } : d));
+    const out = await completenessAgent.run(s, ctx);
+    expect(out).toMatchObject({ status: 'incomplete', invalid: ['proof_of_address'] });
+    expect(out.findings.map((f) => f.code)).toContain('DOC_UNDATED');
   });
   it('requires company documents for companies', async () => {
     const out = await completenessAgent.run(slices('CASE-006').completeness, ctx);
@@ -83,6 +103,18 @@ describe('Identity Consistency Agent', () => {
     const out = await identityAgent.run(slices('CASE-006').identity, ctx);
     expect(out.overall).toBe('minor_variance');
     expect(out.checks.find((c) => c.field === 'Director Meera Joshi')!.status).toBe('match');
+  });
+  it.each([
+    ['born after the business date', '2031-01-01'],
+    ['a minor', '2020-01-01'],
+  ])('fails the age check for an applicant %s', async (_label, dob) => {
+    const s = slices('CASE-001').identity;
+    s.customer.dateOfBirth = dob;
+    s.identity.dateOfBirthOnDocument = dob;
+    const out = await identityAgent.run(s, ctx);
+    expect(out.overall).toBe('inconsistent');
+    expect(out.checks.find((c) => c.field === 'Age')?.status).toBe('mismatch');
+    expect(out.findings.map((f) => f.code)).toContain('AGE_NOT_ELIGIBLE');
   });
   it('does not guess when no proof of address data exists', async () => {
     const out = await identityAgent.run(slices('CASE-003').identity, ctx);
