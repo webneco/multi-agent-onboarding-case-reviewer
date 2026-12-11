@@ -38,6 +38,10 @@ describe('text matching', () => {
     expect(compareAddress('41 Park Street, Mumbai 400001', '14 Park Street, Mumbai 400001').status).toBe('mismatch');
     expect(compareAddress('3 Industrial Estate, Phase 2, Pune', '3 Industrial Estate Phase 2, Pune').status).toBe('match');
   });
+  it('treats swapped flat and house numbers as a mismatch, not a match', () => {
+    expect(compareAddress('Flat 2, 12 Lake View Road, Pune 411001', 'Flat 12, 2 Lake View Road, Pune 411001').status).toBe('mismatch');
+    expect(compareAddress('12 Lake View Rd, Pune 411001', '12 Lake View Road Pune 411001').status).toBe('match');
+  });
   it('computes age on the business date, turning 18 exactly on the birthday', () => {
     expect(ageOn('2008-12-11', '2026-12-11')).toBe(18);
     expect(ageOn('2008-12-12', '2026-12-11')).toBe(17);

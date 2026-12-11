@@ -77,8 +77,11 @@ export function compareAddress(declared: string, observed: string): { status: Ma
   const sa = new Set(a);
   const sb = new Set(b);
   const diff = [...a.filter((t) => !sb.has(t)), ...b.filter((t) => !sa.has(t))];
-  if (diff.length === 0) return { status: 'match', similarity: 1 };
   const sim = similarity(a.join(' '), b.join(' '));
+  // Numbers (flat, house, postcode) must appear in the same order: as sets, "Flat 2, 12 X Road" equals "Flat 12, 2 X Road".
+  const numbers = (t: string[]) => t.filter((x) => /\d/.test(x)).join(' ');
+  if (numbers(a) !== numbers(b)) return { status: 'mismatch', similarity: sim };
+  if (diff.length === 0) return { status: 'match', similarity: 1 };
   // Any differing number (house number, postcode) is a mismatch, whatever the overall similarity.
   if (diff.some((t) => /\d/.test(t))) return { status: 'mismatch', similarity: sim };
   return { status: sim >= 0.8 ? 'variance' : 'mismatch', similarity: sim };
