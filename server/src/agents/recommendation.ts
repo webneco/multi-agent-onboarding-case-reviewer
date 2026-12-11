@@ -68,7 +68,9 @@ export function createRecommendationAgent(explainer: Explainer): Agent<Recommend
         confidence = 0.88;
         for (const f of c.findings.filter((x) => x.severity !== 'info')) reasons.push({ agent: 'completeness', code: f.code, message: f.message });
         conditions.push('Request the missing or refreshed documents from the customer.');
-      } else if (r.level === 'high' || r.level === 'critical') {
+      } else if (r.level === 'high' || r.level === 'critical' || r.findings.some((f) => f.severity === 'high')) {
+        // A high-severity factor (potential sanctions match, PEP, high-risk jurisdiction) needs enhanced due
+        // diligence whatever the total score: a single one of them is never an approval.
         decision = 'refer';
         confidence = 0.9;
         for (const f of r.factors) reasons.push({ agent: 'risk', code: f.code, message: `${f.description} (+${f.points})` });

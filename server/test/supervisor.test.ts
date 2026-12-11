@@ -70,6 +70,19 @@ describe('mode 2: human review only on exception', () => {
     expect(v.run.action).toBeUndefined();
   });
 
+  it.each([
+    ['a potential sanctions match', (c: OnboardingCase) => { c.riskIndicators.sanctionsScreening = 'potential_match'; }],
+    ['a declared PEP', (c: OnboardingCase) => { c.customer.pepDeclared = true; }],
+    ['high-risk country exposure', (c: OnboardingCase) => { c.riskIndicators.highRiskCountryExposure = true; }],
+  ])('%s on its own is referred for enhanced due diligence, never recommended for approval', async (_label, mutate) => {
+    const { supervisor } = setup();
+    const c = caseById('CASE-001');
+    mutate(c);
+    const v = await supervisor.start(c, 'human_approval_required');
+    expect(v.run.recommendation?.decision).toBe('refer');
+    expect(v.run.recommendation?.conditions).toContain('Enhanced due diligence required before any decision.');
+  });
+
   it('an approval with conditions (company with registry name variance) is escalated, not automatic', async () => {
     const { supervisor } = setup();
     const v = await supervisor.start(caseById('CASE-006'), 'exception_only');
