@@ -23,7 +23,7 @@ npm run build && npm start    # http://localhost:4200
 Tests and type checks:
 
 ```bash
-npm test                      # 47 tests (agents, supervisor, policy, API, explainer)
+npm test                      # 75 tests (agents, supervisor, policy, API, explainer, config)
 npm run typecheck
 ```
 
@@ -113,7 +113,7 @@ Agents return advice only. They have no handle on the executor. The only path to
 
 ## Completed functionality
 
-Case select, upload and template download; four agents with typed contracts; parallel supervisor with retries, timeouts and fail-safe referral; two autonomy modes; human accept or override; authorised action executor; hash-chained audit trail with verification; fault injection from the UI; explanation via template or optional LLM; REST API with validation and rate limiting; 47 automated tests.
+Case select, upload and template download; four agents with typed contracts; parallel supervisor with retries, timeouts and fail-safe referral; two autonomy modes; human accept or override; authorised action executor; hash-chained audit trail with verification; fault injection from the UI; explanation via template or optional LLM; REST API with validation and rate limiting; 75 automated tests.
 
 ## Known limitations
 
