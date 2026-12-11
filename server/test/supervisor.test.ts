@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { RecommendationOutput } from '@reviewer/shared';
+import type { RecommendationOutput, StepRecord } from '@reviewer/shared';
 import { verifyChain } from '../src/db/store.js';
 import { ActionExecutor, ExecutionBlockedError } from '../src/orchestrator/executor.js';
 import { evaluatePolicy } from '../src/orchestrator/policy.js';
 import { BadInputError, ConflictError } from '../src/orchestrator/supervisor.js';
+import type { OnboardingCase } from '@reviewer/shared';
 import { caseById, setup } from './helpers.js';
 
 const types = (v: { events: { type: string }[] }) => v.events.map((e) => e.type);
@@ -162,14 +163,46 @@ describe('separation between recommendation and execution', () => {
     expect(() => ex.execute({ type: 'OPEN_ACCOUNT', caseId: 'x', hardStop: true, note: '', authorization: { kind: 'human', ref: 'Compliance Lead' } }, new Date())).toThrow(ExecutionBlockedError);
     expect(ex.execute({ type: 'DECLINE_APPLICATION', caseId: 'x', hardStop: true, note: '', authorization: { kind: 'human', ref: 'Compliance Lead' } }, new Date()).type).toBe('DECLINE_APPLICATION');
   });
+  const base: RecommendationOutput = { agent: 'recommendation', decision: 'approve', confidence: 0.95, reasons: [], conditions: [], basedOn: [], degraded: false, explanation: 'x' };
+  const cleanSteps = (): StepRecord[] => [
+    { agent: 'completeness', status: 'succeeded', attempts: 1, output: { agent: 'completeness', status: 'complete', required: ['identity'], missing: [], expired: [], stale: [], findings: [], confidence: 0.95 } },
+    { agent: 'identity', status: 'succeeded', attempts: 1, output: { agent: 'identity', overall: 'consistent', checks: [{ field: 'Full name', status: 'match', declared: 'A B', observed: 'A B', similarity: 1 }], findings: [], confidence: 0.92 } },
+    { agent: 'risk', status: 'succeeded', attempts: 1, output: { agent: 'risk', score: 0, level: 'low', hardStop: false, factors: [], findings: [], confidence: 0.9 } },
+  ];
   it('policy: reject, refer, low confidence or degraded results are never automatic', () => {
-    const base: RecommendationOutput = { agent: 'recommendation', decision: 'approve', confidence: 0.95, reasons: [], conditions: [], basedOn: [], degraded: false, explanation: 'x' };
-    const ok = [{ agent: 'completeness', status: 'succeeded', attempts: 1 }, { agent: 'identity', status: 'succeeded', attempts: 1 }, { agent: 'risk', status: 'succeeded', attempts: 1 }] as never;
+    const ok = cleanSteps();
     expect(evaluatePolicy('exception_only', base, ok).route).toBe('auto');
     expect(evaluatePolicy('exception_only', { ...base, decision: 'reject' }, ok).route).toBe('human');
     expect(evaluatePolicy('exception_only', { ...base, confidence: 0.8 }, ok).route).toBe('human');
     expect(evaluatePolicy('exception_only', { ...base, degraded: true }, ok).route).toBe('human');
     expect(evaluatePolicy('human_approval_required', base, ok).route).toBe('human');
+  });
+  it('policy: a confident approval is still not automatic unless the specialist evidence is clean', () => {
+    const withOutput = (agent: StepRecord['agent'], patch: Record<string, unknown>) =>
+      cleanSteps().map((s) => (s.agent === agent ? ({ ...s, output: { ...s.output!, ...patch } } as StepRecord) : s));
+    const cases: [string, StepRecord[]][] = [
+      ['unchecked address', withOutput('identity', { checks: [{ field: 'Address', status: 'not_checked', declared: 'x', observed: 'none', similarity: 0 }] })],
+      ['identity variance', withOutput('identity', { checks: [{ field: 'Full name', status: 'variance', declared: 'x', observed: 'y', similarity: 0.9 }] })],
+      ['low specialist confidence', withOutput('identity', { confidence: 0.7 })],
+      ['a low-level risk factor', withOutput('risk', { score: 10, factors: [{ code: 'SOURCE_OF_FUNDS_UNCLEAR', description: 'x', points: 10 }] })],
+      ['incomplete pack', withOutput('completeness', { status: 'incomplete' })],
+      ['missing specialist output', cleanSteps().filter((s) => s.agent !== 'risk')],
+    ];
+    for (const [label, steps] of cases) expect(evaluatePolicy('exception_only', base, steps).route, label).toBe('human');
+    const rationale = evaluatePolicy('exception_only', base, cases[1]![1]).rationale.join(' ');
+    expect(rationale).not.toMatch(/"x"|"y"/); // rationale goes to the audit trail: codes and counts only
+  });
+  it.each([
+    ['no address proof data, so the address was never verified', (c: OnboardingCase) => void delete c.address.proof],
+    ['no source of funds, onboarded through an agent', (c: OnboardingCase) => { c.employment.sourceOfFunds = ''; c.riskIndicators.channel = 'agent'; }],
+    ['student with 1.2M monthly volume and no income', (c: OnboardingCase) => { c.employment = { status: 'student', sourceOfFunds: 'Family' }; c.riskIndicators.expectedMonthlyVolume = 1_200_000; c.documents = c.documents.filter((d) => d.type !== 'income_proof'); }],
+  ])('exception mode does not auto-approve when %s', async (_label, mutate) => {
+    const { supervisor } = setup();
+    const c = caseById('CASE-001');
+    mutate(c);
+    const v = await supervisor.start(c, 'exception_only');
+    expect(v.run.status).toBe('ESCALATED');
+    expect(v.run.action).toBeUndefined();
   });
   it('agent outputs contain no executable action', async () => {
     const { supervisor } = setup();

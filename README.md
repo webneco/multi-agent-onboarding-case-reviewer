@@ -34,7 +34,7 @@ The database file is created on first start and the six sample cases are seeded 
 1. Select a sample case, or upload a case JSON file (use "Download the selected case as a template" to see the format).
 2. Choose an autonomy mode:
    - **Human approval required**: agents recommend, a person approves every case.
-   - **Human review only on exception**: a clean, high confidence approval executes automatically. Rejects, referrals, conditional approvals, low confidence and degraded runs go to a person.
+   - **Human review only on exception**: a clean, high confidence approval executes automatically. Clean means the policy gate itself sees, in the specialists' validated outputs, a complete document pack, every identity check a full match (no variance, mismatch or unchecked field), no risk factor at all, and every agent at or above confidence 0.9. Rejects, referrals, conditional approvals, low confidence and degraded runs go to a person.
 3. Optionally simulate a failure (agent error, invalid output, timeout, flaky agent) to see retries and fail-safe behaviour.
 4. Read the workflow stages, per-agent findings, the recommendation with its basis, the policy decision, the human decision form, and the audit trail with its integrity status.
 
@@ -86,7 +86,7 @@ State machine per run: `RUNNING -> (AWAITING_APPROVAL | ESCALATED | COMPLETED | 
 2. Independent agents run in parallel. Each attempt has a timeout and up to `AGENT_MAX_ATTEMPTS` tries with backoff. Output is parsed against the agent's schema.
 3. **Termination conditions**: bounded attempts per agent, a per-attempt timeout, an overall `RUN_BUDGET_MS`, and a fixed number of stages with no loops.
 4. **Fail-safe**: if a specialist fails, the recommendation is forced to `refer` with `degraded: true`. A failure can never lead to an automatic approval. If the recommendation agent itself fails, the supervisor produces a refer with an explicit reason.
-5. `policy.ts` produces a disposition (`auto` or `human`) with its rationale.
+5. `policy.ts` produces a disposition (`auto` or `human`) with its rationale. It re-checks the specialists' outputs itself rather than trusting the recommendation's confidence alone.
 6. If `human`, the run waits. A reviewer accepts or overrides (an override needs a note). The decision is recorded with the reviewer name.
 7. `executor.ts` performs the action (open account, decline, request more information) and requires an authorisation object: either the automatic policy or a recorded human decision. Anything else throws.
 
