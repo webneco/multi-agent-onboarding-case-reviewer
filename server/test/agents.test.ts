@@ -133,6 +133,19 @@ describe('Risk Indicator Agent', () => {
     expect(out.level).toBe('critical');
     expect(out.factors.map((f) => f.code)).toEqual(expect.arrayContaining(['SANCTIONS_POTENTIAL', 'PEP', 'ADVERSE_MEDIA', 'HIGH_VOLUME']));
   });
+  it('a declared income of zero does not skip the volume-vs-income check', async () => {
+    const s = slices('CASE-001').risk;
+    s.annualIncome = 0;
+    s.indicators.expectedMonthlyVolume = 900_000;
+    expect((await riskAgent.run(s, ctx)).factors.map((f) => f.code)).toContain('VOLUME_VS_INCOME');
+  });
+  it('flags an income-earning customer who declares no income', async () => {
+    const s = slices('CASE-001').risk;
+    s.annualIncome = undefined;
+    const out = await riskAgent.run(s, ctx);
+    expect(out.factors.map((f) => f.code)).toEqual(['INCOME_NOT_DECLARED']);
+    expect(out.score).toBe(10);
+  });
   it('a confirmed sanctions match is a hard stop', async () => {
     const out = await riskAgent.run(slices('CASE-005').risk, ctx);
     expect(out.hardStop).toBe(true);

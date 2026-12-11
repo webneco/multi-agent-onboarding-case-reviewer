@@ -73,7 +73,7 @@ Each agent has an id, a goal, declared dependencies, an input schema, an output 
 | --- | --- | --- | --- |
 | Document Completeness | Are the required documents present, unexpired, properly dated and recent? | document list, applicant type, as-of date | status, missing, expired, stale, invalid (future-dated or undated), findings |
 | Identity Consistency | Does declared data agree with the ID, address proof and company registry, and is the applicant of eligible age? | declared details, extracted document fields, as-of date | per-field match, variance or mismatch, age check, findings |
-| Risk Indicator | Explainable additive risk score | PEP flag, screening results, volume, income, channel | score 0-100, level, hard stop, factors |
+| Risk Indicator | Explainable additive risk score | PEP flag, screening results, volume, income (a declared 0 is checked; a missing income for an earning customer is a factor), channel | score 0-100, level, hard stop, factors |
 | Recommendation | Combine the three into a decision (ordered rules: degraded, hard stop, identity mismatch, incomplete pack, high risk or any high-severity risk factor such as PEP or a potential sanctions match, then approve) | the three outputs | approve, reject or refer, confidence, reasons, conditions, explanation |
 
 The first three have no dependencies and run in parallel. Recommendation depends on all three. Name comparison tolerates initials and small typos (Levenshtein similarity) and reports "variance" rather than "mismatch" for near matches. Agents are rule-based so results are reproducible. The same contract lets an LLM-backed agent replace any of them.

@@ -17,6 +17,8 @@ export const RiskInputSchema = z.object({
 });
 export type RiskInput = z.infer<typeof RiskInputSchema>;
 
+const INCOME_EARNING = ['employed', 'self_employed', 'business_owner'];
+
 /** Goal: explainable additive risk score. Every point is attributable to a named factor. */
 export const riskAgent: Agent<RiskInput, RiskOutput> = {
   id: 'risk',
@@ -47,7 +49,9 @@ export const riskAgent: Agent<RiskInput, RiskOutput> = {
     if (i.highRiskCountryExposure) add('HIGH_RISK_COUNTRY', 'Exposure to a high-risk jurisdiction', 25, 'high');
     if (i.expectedMonthlyVolume > 5_000_000) add('HIGH_VOLUME', 'Expected monthly volume above 5,000,000', 15, 'medium');
     else if (i.expectedMonthlyVolume > 1_000_000) add('ELEVATED_VOLUME', 'Expected monthly volume above 1,000,000', 8, 'low');
-    if (input.annualIncome && i.expectedMonthlyVolume * 12 > input.annualIncome * 3) add('VOLUME_VS_INCOME', 'Expected annual volume is more than 3x declared income', 15, 'medium');
+    // Compare against undefined, not truthiness: a declared income of 0 must not skip the check.
+    if (input.annualIncome !== undefined && i.expectedMonthlyVolume * 12 > input.annualIncome * 3) add('VOLUME_VS_INCOME', 'Expected annual volume is more than 3x declared income', 15, 'medium');
+    if (input.annualIncome === undefined && INCOME_EARNING.includes(input.employmentStatus)) add('INCOME_NOT_DECLARED', 'No annual income declared for an income-earning customer', 10, 'medium');
     if (['student', 'unemployed'].includes(input.employmentStatus) && i.expectedMonthlyVolume > 500_000) add('PROFILE_MISMATCH', 'High expected volume for a student or unemployed customer', 10, 'medium');
     if (input.sourceOfFunds.trim().length < 3) add('SOURCE_OF_FUNDS_UNCLEAR', 'Source of funds not stated', 10, 'medium');
     if (i.channel === 'agent') add('INTERMEDIARY_CHANNEL', 'Onboarded through an agent', 5, 'low');
