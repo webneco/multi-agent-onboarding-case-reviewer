@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/banner-dark.svg">
+  <img src="docs/img/banner-light.svg" alt="Multi-Agent Onboarding Case Reviewer. Agents advise, and a policy gate decides who approves." width="100%">
+</picture>
+
 # Multi-Agent Onboarding Case Reviewer
 
 A full-stack TypeScript application in which specialised agents review a **synthetic** banking onboarding case under a supervisor and produce an explained recommendation (approve, reject, or refer for manual review). A deterministic policy gate decides whether a human must approve it, and only an authorised executor can turn a recommendation into an action.
@@ -157,3 +162,7 @@ The autonomy decision is isolated in one pure function, which makes it the right
 ## Configuration
 
 See `.env.example`. The server reads `.env` from the repository root and resolves a relative `DB_PATH` from there, whichever directory it is started in. Every variable is validated at start-up, and an invalid value (for example `AS_OF_DATE=2026-13-01` or `AGENT_MAX_ATTEMPTS=abc`) stops the server with a message naming it; an empty value means "use the default". Key variables: `PORT`, `CORS_ORIGIN`, `DB_PATH`, `AS_OF_DATE`, `AGENT_MAX_ATTEMPTS`, `AGENT_TIMEOUT_MS`, `RUN_BUDGET_MS`, `ALLOW_FAULT_INJECTION`, `EXPLAINER`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`.
+
+---
+
+If this project is useful to you, please give this repo a star. It helps other people find it.
